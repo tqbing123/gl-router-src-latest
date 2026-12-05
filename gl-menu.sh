@@ -271,7 +271,9 @@ while true; do
     echo " Q. 退出"
     echo
     printf '请选择: '
-    read -r c
+    # 关键：curl|sh 时脚本 stdin 是已 EOF 的管道，菜单必须直接读真实终端 /dev/tty，
+    # 否则 read 立即返回空串 → 死循环刷屏。读不到 tty 才回退 stdin（供自动化测试）。
+    ( read -r c < /dev/tty ) 2>/dev/null || { read -r c || break; }
     case "$c" in
         1) do_all ;;
         2) do_install_istore ;;
@@ -282,5 +284,6 @@ while true; do
         *) echo "无效选项" ;;
     esac
     case "$c" in 1|2|3|4|5) refresh_luci ;; esac
-    printf '按 Enter 返回菜单...'; read -r _
+    printf '按 Enter 返回菜单...'
+    ( read -r _ < /dev/tty ) 2>/dev/null || read -r _ || true
 done
