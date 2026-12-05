@@ -211,7 +211,7 @@ run_quick_install() {
         if [ "$MODE" = "check" ]; then
             say "  [预检] 将写入 /usr/bin/tty（回显 /dev/pts/0）"
         else
-            printf '#!/bin/sh\necho \"/dev/pts/0\"\n' > /usr/bin/tty
+            printf '#!/bin/sh\necho /dev/pts/0\n' > /usr/bin/tty
             chmod +x /usr/bin/tty
         fi
     fi
