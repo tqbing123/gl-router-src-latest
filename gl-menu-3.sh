@@ -32,6 +32,25 @@ head_ok() {  # head_ok <url>
     fi
 }
 
+# GitHub release 文件会 302 到 objects.githubusercontent.com，部分网络直连超时。
+# 先短超时直连，失败再走代理镜像，保证 Argon 等 release 产物能落地。
+GH_MIRRORS="https://gh-proxy.com/ https://ghfast.top/ https://ghproxy.net/"
+fetch_ghrel() {  # fetch_ghrel <path-on-github> <outfile>
+    _path="$1"; _out="$2"
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL -m 10 "https://github.com$_path" -o "$_out" 2>/dev/null && return 0
+        for m in $GH_MIRRORS; do
+            curl -fsSL -m 60 "${m}https://github.com$_path" -o "$_out" 2>/dev/null && return 0
+        done
+    else
+        wget -q -T 10 -O "$_out" "https://github.com$_path" 2>/dev/null && return 0
+        for m in $GH_MIRRORS; do
+            wget -q -T 60 -O "$_out" "${m}https://github.com$_path" 2>/dev/null && return 0
+        done
+    fi
+    return 1
+}
+
 # 失败时回退 world，避免 apk 把不存在的包名留下
 try_add() {
     _ws="/tmp/world-add.$$"
@@ -131,7 +150,7 @@ do_install_argon() {
     rm -rf "$WORK/argon" && mkdir -p "$WORK/argon"
     argon_assets "$TAG" | while read -r p; do
         case "$p" in
-            *.apk) fetch "https://github.com$p" "$WORK/argon/$(basename "$p")" ;;
+            *.apk) fetch_ghrel "$p" "$WORK/argon/$(basename "$p")" ;;
         esac
     done
     set -- "$WORK"/argon/*.apk
