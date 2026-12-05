@@ -50,6 +50,11 @@ try_add() {
 
 note_missing() { say "  $1 安装失败（可能该包在当前源不存在），已跳过"; }
 
+refresh_luci() {
+    rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache 2>/dev/null
+    [ -x /etc/init.d/rpcd ] && /etc/init.d/rpcd restart >/dev/null 2>&1
+}
+
 # ---------- 动态源解析 ----------
 load_sources() {
     fetch "$SRC_URL" "$WORK/sources.sh" || { say "拉取 sources.sh 失败"; exit 1; }
@@ -149,16 +154,35 @@ do_install_istore() {
         return 1
     fi
     mkdir -p /etc/apk/keys && cp -f "$WORK/istore-apk.pem" /etc/apk/keys/istore-apk.pem
-    # shellcheck disable=SC2086
-    try_add $ISTORE_FEEDS luci-app-store && {
-        say "  iStore 安装完成"
-        do_install_needs
-    }
+    _ok=0
+    _try=1
+    while [ "$_try" -le 2 ]; do
+        # shellcheck disable=SC2086
+        if try_add $ISTORE_FEEDS luci-app-store; then
+            _ok=1
+            break
+        fi
+        say "  iStore 第 $_try 次安装失败"
+        _try=$((_try + 1))
+        [ "$_try" -le 2 ] && sleep 2
+    done
+    if [ "$_ok" != "1" ]; then
+        say "  iStore 安装失败：请检查上方 apk 报错与 iStore 源连通性"
+        return 1
+    fi
+    say "  iStore 安装完成"
+    do_install_needs
 }
 
 do_both() {
     do_install_argon
-    do_install_istore
+    do_install_istore || say "  iStore 未安装成功，Argon 已处理"
+    if apk info -e luci-app-store >/dev/null 2>&1; then
+        say "  [检查] iStore 包已在系统中"
+    else
+        say "  [检查] iStore 包不存在，需查看上方错误"
+        return 1
+    fi
 }
 
 # ---------- 主流程 ----------
@@ -198,6 +222,8 @@ while true; do
         q|Q) echo "退出"; exit 0 ;;
         *) echo "无效选项，请重新选择。" ;;
     esac
+
+    case "$choice" in 1|2|3) refresh_luci ;; esac
 
     printf '按 Enter 键返回菜单...'
     read -r _
