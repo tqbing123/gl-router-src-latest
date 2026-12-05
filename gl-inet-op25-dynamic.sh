@@ -56,6 +56,7 @@ load_sources() {
     S_GLVER=$(sed -n 's/^GL_VERSION=//p' "$WORK/src.kv")
     S_IMWRT=$(sed -n 's/^IMWRT_LATEST=//p' "$WORK/src.kv")
     S_IMWRT_PKGS=$(sed -n 's/^IMWRT_PACKAGES=//p' "$WORK/src.kv")
+    S_TARGET=$(sed -n 's/^TARGET=//p' "$WORK/src.kv")
     [ -n "$S_ARCH" ] || S_ARCH="aarch64_cortex-a53"
     # GL 通道：优先本机解析结果，回退固件主次版本
     CH="${S_GLCH:-}"
@@ -69,15 +70,24 @@ load_sources() {
     GL_ROOT="https://fw.gl-inet.cn/releases/v${GL_MAJOR}.x/v${GLVER}/${S_ARCH}"
 }
 
-# GL 官方按子仓库分发，逐个探测 packages.adb，只用真实存在的
+# GL 官方按"子仓库目录/packages.adb"发布（与本机 /etc/apk/repositories.d/distfeeds.list 同形）
+# 注意：--repository 必须给索引文件名，只给目录的话 apk 会自行拼 /<arch>/APKINDEX.tar.gz 而 404
 FEEDS=""
 build_feeds() {
-    for sub in base packages luci routing telephony; do
-        if head_ok "$GL_ROOT/$sub/packages.adb"; then
-            FEEDS="$FEEDS --repository=$GL_ROOT/$sub"
-            say "  源命中: $GL_ROOT/$sub"
+    for sub in base packages luci routing telephony video; do
+        idx="$GL_ROOT/$sub/packages.adb"
+        if head_ok "$idx"; then
+            FEEDS="$FEEDS --repository=$idx"
+            say "  源命中: $idx"
         fi
     done
+    if [ -n "${S_TARGET:-}" ]; then
+        tgt="https://fw.gl-inet.cn/releases/v${GL_MAJOR}.x/v${GLVER}/${S_TARGET}/packages/packages.adb"
+        if head_ok "$tgt"; then
+            FEEDS="$FEEDS --repository=$tgt"
+            say "  源命中: $tgt"
+        fi
+    fi
     [ -n "$FEEDS" ] || say "  警告：GL 源一个都没探到（$GL_ROOT），安装会失败"
 }
 
@@ -124,9 +134,10 @@ ISTORE_KEY_SHA="17d39c124a39a0f0bf54601073ddb3d42bad45b40be9ad28c17e805bee04db08
 
 istore_feeds() {
     ISTORE_FEEDS=""
-    for sub in "all/store" "all/compat" "$S_ARCH"; do
-        if head_ok "$ISTORE_REPO/$sub/packages.adb"; then
-            ISTORE_FEEDS="$ISTORE_FEEDS --repository=$ISTORE_REPO/$sub"
+    for sub in "all/store" "all/compat"; do
+        idx="$ISTORE_REPO/$sub/packages.adb"
+        if head_ok "$idx"; then
+            ISTORE_FEEDS="$ISTORE_FEEDS --repository=$idx"
         fi
     done
     [ -n "$ISTORE_FEEDS" ] || say "  警告：iStore 索引一个都没探到"
@@ -151,6 +162,9 @@ do_install_istore() {
         && say "iStore商店安装完成" && do_install_needs
 }
 
+# apk 安装失败时区分"源里确实没有这个包"与其它错误
+note_missing() { say "  $1 安装失败：该包在当前源里不存在（apk 报 no such package），已跳过"; }
+
 # ---------- 4. 首页/网络向导 + 两个中文包 ----------
 do_install_quickstart() {
     say "正在安装首页和网络向导（GL 官方动态源）"
@@ -159,7 +173,7 @@ do_install_quickstart() {
         return 0
     fi
     # shellcheck disable=SC2086
-    apk add $FEEDS luci-i18n-quickstart-zh-cn || say "  quickstart 安装失败（该源可能不含此包）"
+    apk add $FEEDS luci-i18n-quickstart-zh-cn || note_missing luci-i18n-quickstart-zh-cn
     if [ "$MODE" != "check" ]; then
         fetch "https://cafe.cpolar.cn/wkdaily/gl/raw/branch/main/config/quickstart" /etc/config/quickstart \
             && say "首页和网络向导安装完成"
@@ -172,7 +186,9 @@ do_install_needs() {
         return 0
     fi
     # shellcheck disable=SC2086
-    apk add $FEEDS luci-i18n-ttyd-zh-cn app-meta-sftp
+    apk add $FEEDS luci-i18n-ttyd-zh-cn || note_missing luci-i18n-ttyd-zh-cn
+    # shellcheck disable=SC2086
+    apk add $FEEDS app-meta-sftp || note_missing app-meta-sftp
 }
 
 # ---------- 5. UI 助手（wkdaily 预构建，无上游动态源，保持原样） ----------
