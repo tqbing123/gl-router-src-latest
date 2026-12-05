@@ -67,6 +67,12 @@ refresh_luci() {
     [ -x /etc/init.d/rpcd ] && /etc/init.d/rpcd restart >/dev/null 2>&1
 }
 
+# 本地 .apk 安装会在 /etc/apk/world 留下 pkg><hash 钉扎，阻碍后续升级；
+# 安装成功后把本工具箱管理的包从钉扎还原为普通包名。
+unpin_world() {
+    sed -i 's/\(luci-theme-kucat\|luci-app-kucat-config\|luci-i18n-kucat-config-zh-cn\|luci-theme-argon\|luci-app-argon-config\|luci-i18n-argon-config-zh-cn\)><[^[:space:]]*/\1/g' /etc/apk/world 2>/dev/null
+}
+
 # ---------- GitHub API（比 expanded_assets HTML 更稳更快） ----------
 api_release() {  # api_release <owner/repo> <out.json>
     curl -fsSL -m 30 "https://api.github.com/repos/$1/releases/latest" -o "$2" 2>/dev/null
@@ -136,7 +142,7 @@ do_install_argon() {
         | while read -r p; do fetch_ghrel "$p" "$WORK/argon/$(basename "$p")"; done
     set -- "$WORK"/argon/*.apk
     [ -f "$1" ] || { say "  Argon 产物下载失败（已穷尽镜像）"; return 1; }
-    try_add --allow-untrusted "$@" && say "  Argon 安装完成（主题 + 配置 + 汉化）"
+    try_add --allow-untrusted "$@" && say "  Argon 安装完成（主题 + 配置 + 汉化）" && unpin_world
 }
 
 # ---------- iStore ----------
@@ -208,7 +214,7 @@ do_install_kucat() {
     set -- "$THEME_APK"
     [ -n "$CFG_APK" ] && set -- "$@" "$CFG_APK"
     [ -n "$I18N_APK" ] && set -- "$@" "$I18N_APK"
-    try_add --allow-untrusted "$@" && say "  kucat 安装完成（主题 + 设置 + 汉化）"
+    try_add --allow-untrusted "$@" && say "  kucat 安装完成（主题 + 设置 + 汉化）" && unpin_world
 }
 
 # ---------- 清理失败残留 ----------
@@ -231,6 +237,7 @@ do_all() {
     do_install_argon
     do_install_istore
     do_install_kucat
+    unpin_world
     say ""
     say "=== 结果核对 ==="
     for p in luci-theme-argon luci-app-store luci-theme-kucat luci-app-kucat-config luci-i18n-kucat-config-zh-cn; do
