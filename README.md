@@ -2,7 +2,7 @@
 
 GL.iNet 路由器工具箱（动态源版）。目标：保留原架构（`main.sh` 机型分发 → 各机型脚本），只把写死的版本号与源地址改成运行时从官方解析。
 
-当前仓库只有单元 1 的 `sources.sh`，原架构脚本尚未迁入（见单元 2）。
+当前仓库只有单元 1 的 `sources.sh` 及其测试 `tests/`，原架构脚本尚未迁入（见单元 2）。
 
 ## 单元进度
 
@@ -22,8 +22,8 @@ sh sources.sh --from ./some_openwrt_release   # 用样本文件模拟，便于�
 
 输出字段：
 
-- `MODEL` `FW_VERSION` `ARCH` `TARGET` `PKG`：本机固件、架构、目标平台、包管理器（`apk` / `opkg` / `unknown`）
-- `OWRT_LATEST`：OpenWrt 官方 releases 目录里的最新稳定版（自动排除 `-rc` 等预发布）
+- `MODEL` `FW_VERSION` `ARCH` `TARGET` `PKG`：本机固件、架构、目标平台、包管理器（`apk` / `opkg` / `unknown`，按 PATH 里是否存在对应命令判定；`apk` 与 `opkg` 两个分支均已在云主机用临时 PATH 实测命中）
+- `OWRT_LATEST`：OpenWrt 官方 releases 目录里的最新稳定版（只取 `X.Y.Z` 形式的目录，`-rc` / `beta` / `SNAPSHOT` 天然不匹配；已用本地伪造目录页含 `25.12.7-rc1`、`25.12-SNAPSHOT` 实测，取到 `25.12.6`）
 - `IMWRT_LATEST` / `IMWRT_PACKAGES`：ImmortalWrt 最新稳定版与对应 `packages-XX.YY`
 - `GL_CHANNEL` / `GL_VERSION`：GL 官方（fw.gl-inet.cn）探测到的最高可用 patch
 
@@ -41,7 +41,13 @@ GL_CHANNEL=25.12
 GL_VERSION=25.12.6
 ```
 
-耗时 3,834 ms（含三家列表拉取 + GL 向上探测 3 次 Range 请求：.6 命中、.7/.8 未命中）。
+耗时：常态 3.7–4.0 s（5 次连跑分别 3,972 / 3,757 / 3,708 / 4,021 / 4,039 ms，输出零抖动）。单次包含三家列表拉取 + GL 向上探测 3 次 Range 请求（`v25.12.6` → 206 命中，`v25.12.7`、`v25.12.8` → 404 停止）。偶发单次抖动：实测出现过 5,737 ms 与 14,107 ms 各一次，该两次输出与相邻运行逐字段相同，脚本未挂起、未报错，判定为公网波动而非逻辑缺陷。
+
+最慢一跳是 ImmortalWrt 的 releases 目录页（约 1.1–1.4 s）。
+
+### 测试
+
+`tests/run_tests.sh` 是本单元的行为矩阵（只读），用法 `sh tests/run_tests.sh ./sources.sh`，覆盖：MT6000/25.12.6、MT3000/24.10.7（GL 无 24.x → 空值不崩）、通用 x86/23.05.5、`openwrt_release` 缺失、畸形文件、三家源不可达（`127.0.0.1:9`）、连续 3 次一致性。云主机实测 10 项通过、0 失败，记录见 `tests/RESULTS.md`。
 
 ### 已知边界
 

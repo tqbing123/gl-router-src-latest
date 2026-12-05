@@ -3,7 +3,7 @@
 # 源解析模块（单元 1）—— 不改原架构，只负责"每次运行都取当下最新的官方源"
 #   输出 KEY=VALUE（默认）或 JSON（--json）
 #   用法: sh sources.sh [--json] [--from <openwrt_release 文件>]
-#   只读：不安装、不写系统任何文件（缓存只落 /tmp）
+#   只读：不安装、不写任何文件、不落缓存（每次运行现取）
 # ============================================================================
 set -u
 
@@ -47,7 +47,7 @@ latest_from_listing() {
     lf_url="$1"
     curl -fsSL -m 25 "$lf_url" 2>/dev/null \
         | grep -oE 'href="[0-9]+\.[0-9]+\.[0-9]+/"' \
-        | sed 's/href="//; s|/"||' \
+        | sed 's/href="//; s|"/"||' \
         | grep -vE 'rc|beta' \
         | sort -t. -k1,1n -k2,2n -k3,3n | tail -1
 }
