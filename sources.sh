@@ -47,7 +47,8 @@ latest_from_listing() {
     lf_url="$1"
     curl -fsSL -m 25 "$lf_url" 2>/dev/null \
         | grep -oE 'href="[0-9]+\.[0-9]+\.[0-9]+/"' \
-        | sed 's/href="//; s|"/"||' \
+        | tr -d '/"' \
+        | cut -d= -f2 \
         | grep -vE 'rc|beta' \
         | sort -t. -k1,1n -k2,2n -k3,3n | tail -1
 }
