@@ -271,9 +271,13 @@ while true; do
     echo " Q. 退出"
     echo
     printf '请选择: '
-    # 关键：curl|sh 时脚本 stdin 是已 EOF 的管道，菜单必须直接读真实终端 /dev/tty，
-    # 否则 read 立即返回空串 → 死循环刷屏。读不到 tty 才回退 stdin（供自动化测试）。
-    ( read -r c < /dev/tty ) 2>/dev/null || { read -r c || break; }
+    # 关键①：curl|sh 时 stdin 是已 EOF 的管道，必须直接读真实终端 /dev/tty，否则 read
+    #        立即返回空串 → 死循环刷屏。
+    # 关键②：必须在“当前 shell”里 read，不能用 ( ... ) 子shell——子shell 里赋的变量不会
+    #        带回父shell，set -u 下会报 "c: parameter not set"。
+    # 关键③：2>/dev/null 写在 < /dev/tty 之前，tty 打开失败的报错才会被吞掉；
+    #        tty 不可用（非交互）再回退读 stdin，stdin 也 EOF 则 break 退出。
+    if ! read -r c 2>/dev/null < /dev/tty; then read -r c || break; fi
     case "$c" in
         1) do_all ;;
         2) do_install_istore ;;
@@ -285,5 +289,5 @@ while true; do
     esac
     case "$c" in 1|2|3|4|5) refresh_luci ;; esac
     printf '按 Enter 返回菜单...'
-    ( read -r _ < /dev/tty ) 2>/dev/null || read -r _ || true
+    if ! read -r _ 2>/dev/null < /dev/tty; then read -r _ || true; fi
 done
